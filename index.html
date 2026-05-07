@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f0f13">
+<title>บันทึกอาหาร v2</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0f13;color:#f0ede8;min-height:100vh;max-width:430px;margin:0 auto;padding-bottom:20px}
+input,button,textarea,select{font-family:inherit}
+button{cursor:pointer;border:none;outline:none}
+button:active{opacity:.75}
+input,textarea,select{outline:none}
+
+.top-tabs{display:flex;background:#0f0f13;border-bottom:2px solid #1e1e28;position:sticky;top:0;z-index:20;overflow-x:auto}
+.top-tabs::-webkit-scrollbar{display:none}
+.top-tab{flex:1;min-width:90px;padding:12px 6px;font-size:13px;font-weight:700;background:none;color:#555;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}
+.top-tab.on{color:#f0ede8;border-bottom-color:#f0ede8}
+
+.nav{display:flex;gap:6px;padding:10px 14px;overflow-x:auto;position:sticky;top:47px;background:#0f0f13;z-index:10;border-bottom:1px solid #1e1e28}
+.nav::-webkit-scrollbar{display:none}
+.nav button{padding:7px 13px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap;flex-shrink:0}
+.nav button.on{background:#f0ede8;color:#0f0f13}
+.nav button:not(.on){background:#1e1e28;color:#777}
+
+.view{display:none;padding:14px}
+.view.on{display:block}
+.card{background:#1e1e28;border-radius:14px;padding:14px;margin-bottom:12px}
+.bar-wrap{height:7px;background:#0f0f13;border-radius:99px;overflow:hidden}
+.bar{height:100%;border-radius:99px;transition:width .3s}
+
+input,textarea,select{width:100%;background:#0f0f13;border:1px solid #2a2a35;color:#f0ede8;border-radius:10px;padding:10px 13px;font-size:15px;margin-bottom:8px}
+input:focus,textarea:focus,select:focus{border-color:#555}
+.big-inp{font-size:22px;font-weight:700}
+.lbl{font-size:12px;color:#666;margin-bottom:5px;margin-top:2px}
+.main-btn{width:100%;padding:13px;border-radius:12px;font-size:15px;font-weight:700;color:#fff}
+.seg{display:flex;gap:8px;margin-bottom:12px}
+.seg button{flex:1;padding:9px;border-radius:10px;font-size:13px;font-weight:600;background:#0f0f13;color:#666;border:1px solid #2a2a35}
+.seg button.on{background:#f0ede8;color:#0f0f13;border-color:#f0ede8}
+.quick{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.quick button{padding:6px 13px;border-radius:99px;background:#0f0f13;color:#999;font-size:13px;border:1px solid #2a2a35}
+.row{display:flex;justify-content:space-between;align-items:flex-start;padding:10px 13px;background:#1e1e28;border-radius:10px;margin-bottom:6px}
+.del{background:none;color:#333;font-size:20px;padding:0 4px;line-height:1;flex-shrink:0}
+
+.food-item{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 0;border-bottom:1px solid #2a2a35}
+.food-item:last-child{border-bottom:none}
+.food-meta{font-size:11px;color:#555;margin-top:2px}
+
+/* Menu book cards */
+.menu-card{background:#1e1e28;border-radius:12px;padding:12px;margin-bottom:8px;border:1px solid #2a2a35;cursor:pointer;transition:all .15s}
+.menu-card:active{opacity:.7;transform:scale(.98)}
+.menu-card.selected{border-color:var(--pool-color)}
+
+#toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:10px 22px;border-radius:99px;font-size:14px;font-weight:600;color:#fff;z-index:999;pointer-events:none;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,.5);opacity:0;transition:opacity .25s}
+#modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:flex-end;justify-content:center}
+#modal-bg.on{display:flex}
+#modal-box{background:#1a1a22;border-radius:20px 20px 0 0;padding:20px;width:100%;max-width:430px;max-height:92vh;overflow-y:auto}
+
+select option{background:#1e1e28}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div id="modal-bg" onclick="closeModal(event)"><div id="modal-box"><div id="modal-content"></div></div></div>
+
+<!-- TOP TABS -->
+<div class="top-tabs" id="top-tabs"></div>
+<div id="pool-sections"></div>
+
+<script>
+var POOLS=[
+  {key:"jk",  name:"🍽️ ท่านเจ้ากรม", color:"#f97316"},
+  {key:"room", name:"🏢 งบหน้าห้อง",   color:"#3b82f6"},
+  {key:"po",  name:"🍽️ อาหารผอ.",     color:"#a855f7"}
+];
+
+function loadState(){
+  try{ return JSON.parse(localStorage.getItem("food_v2")||"null")||newState(); }
+  catch(e){ return newState(); }
+}
+function newState(){
+  var s={currentPool:"jk", pools:{}, menus:{}};
+  POOLS.forEach(function(p){ s.pools[p.key]=newPool(); s.menus[p.key]=[]; });
+  return s;
+}
+function newPool(){ return {balance:0, topups:[], days:[], month:monthLabel()}; }
+function monthLabel(){
+  var mn=["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+  var d=new Date(); return mn[d.getMonth()]+" "+(d.getFullYear()+543);
+}
+
+var S=loadState();
+POOLS.forEach(function(p){
+  if(!S.pools[p.key]) S.pools[p.key]=newPool();
+  if(!S.menus) S.menus={};
+  if(!S.menus[p.key]) S.menus[p.key]=[];
+});
+
+var curPool=S.currentPool||"jk";
+var addMeal="morning";
+var showAddDate=false;
+
+function save(){ try{ localStorage.setItem("food_v2",JSON.stringify(S)); }catch(e){} }
+function pool(){ return S.pools[curPool]; }
+function cfg(){ return POOLS.find(function(p){return p.key===curPool;}); }
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function isoToThai(iso){
+  if(!iso) return "";
+  var p=iso.split("-");
+  return parseInt(p[2])+"/"+(parseInt(p[1]))+"/"+(parseInt(p[0])-543).toString().slice(-2);
+}
+
+function toast(msg,col){
+  var el=document.getElementById("toast");
+  el.textContent=msg; el.style.background=col||"#22c55e"; el.style.opacity="1";
+  clearTimeout(el._t); el._t=setTimeout(function(){el.style.opacity="0";},2200);
+}
+
+// ===== BUILD UI =====
+function buildUI(){
+  var tt=document.getElementById("top-tabs"); tt.innerHTML="";
+  POOLS.forEach(function(p){
+    var b=document.createElement("button");
+    b.className="top-tab"+(p.key===curPool?" on":"");
+    b.textContent=p.name;
+    b.onclick=(function(key){return function(){switchPool(key);};})(p.key);
+    tt.appendChild(b);
+  });
+
+  var ps=document.getElementById("pool-sections"); ps.innerHTML="";
+  POOLS.forEach(function(p){
+    var sec=document.createElement("div");
+    sec.id="section-"+p.key;
+    sec.style.display=p.key===curPool?"block":"none";
+    sec.innerHTML=
+      '<div style="padding:16px 14px 8px">'
+        +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">'
+          +'<div style="font-size:11px;color:#555;letter-spacing:2px" id="'+p.key+'-month"></div>'
+          +'<button onclick="openSettings(\''+p.key+'\')" style="background:none;color:#555;font-size:17px;padding:2px 6px">⚙️</button>'
+        +'</div>'
+        +'<div id="'+p.key+'-balance-box" style="border-radius:14px;padding:16px;margin-bottom:0;border:1px solid '+p.color+'33;background:'+p.color+'08"></div>'
+      +'</div>'
+      +'<div class="nav" id="nav-'+p.key+'">'
+        +'<button class="on" onclick="goV(\''+p.key+'-dash\',\''+p.key+'\',this)">📋 รายวัน</button>'
+        +'<button onclick="goV(\''+p.key+'-add\',\''+p.key+'\',this)">➕ เพิ่ม</button>'
+        +'<button onclick="goV(\''+p.key+'-topup\',\''+p.key+'\',this)">💵 รับเงิน</button>'
+        +'<button onclick="goV(\''+p.key+'-menu\',\''+p.key+'\',this)">📖 สมุดเมนู</button>'
+        +'<button onclick="goV(\''+p.key+'-export\',\''+p.key+'\',this)">📤 Export</button>'
+      +'</div>'
+      +'<div id="'+p.key+'-dash" class="view on"></div>'
+      +'<div id="'+p.key+'-add" class="view">'+buildAddForm(p)+'</div>'
+      +'<div id="'+p.key+'-topup" class="view">'+buildTopupForm(p)+'</div>'
+      +'<div id="'+p.key+'-menu" class="view">'+buildMenuView(p)+'</div>'
+      +'<div id="'+p.key+'-export" class="view"></div>';
+    ps.appendChild(sec);
+  });
+}
+
+function buildAddForm(p){
+  return '<div style="font-size:15px;font-weight:600;margin-bottom:12px">เพิ่มรายการอาหาร</div>'
+    // Quick select from menu book
+    +'<div id="'+p.key+'-quick-menus" style="margin-bottom:12px"></div>'
+    +'<div class="seg" id="'+p.key+'-meal-seg">'
+      +'<button class="on" id="'+p.key+'-m-morning" onclick="setMeal(\''+p.key+'\',\'morning\')">🌄 เช้า</button>'
+      +'<button id="'+p.key+'-m-noon" onclick="setMeal(\''+p.key+'\',\'noon\')">🌞 เที่ยง</button>'
+    +'</div>'
+    +'<div class="card">'
+      +'<div class="lbl">ชื่ออาหาร</div>'
+      +'<input id="'+p.key+'-a-name" placeholder="เช่น แกงเขียวหวาน, ผัดกะหล่ำ">'
+      +'<div class="lbl">ราคา (฿)</div>'
+      +'<input id="'+p.key+'-a-price" class="big-inp" type="number" placeholder="0" inputmode="decimal" oninput="updateSaveMenuBtn(\''+p.key+'\')">'
+      +'<div class="quick">'
+        +'<button onclick="setPrice(\''+p.key+'\',20)">20</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',25)">25</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',30)">30</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',35)">35</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',40)">40</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',50)">50</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',60)">60</button>'
+        +'<button onclick="setPrice(\''+p.key+'\',70)">70</button>'
+      +'</div>'
+      +'<div class="lbl">📍 สถานที่ (ไม่บังคับ)</div>'
+      +'<input id="'+p.key+'-a-place" placeholder="เช่น ตลาด, ร้านมะ, แม่ค้าหน้าค่าย">'
+      +'<div class="lbl">💬 หมายเหตุ (ไม่บังคับ)</div>'
+      +'<input id="'+p.key+'-a-note" placeholder="เช่น ไม่เอากระเทียมเจียว, มันเยอะ">'
+      +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">'
+        +'<div class="lbl" style="margin:0">วันที่</div>'
+        +'<button id="'+p.key+'-date-toggle" onclick="toggleAddDate(\''+p.key+'\')" style="background:#0f0f13;color:#888;font-size:12px;padding:5px 12px;border-radius:99px;border:1px solid #2a2a35">วันนี้ ▾</button>'
+      +'</div>'
+      +'<div id="'+p.key+'-date-wrap" style="display:none;margin-bottom:8px">'
+        +'<input id="'+p.key+'-a-date" type="date" style="margin-bottom:0">'
+      +'</div>'
+      +'<button class="main-btn" onclick="addFood(\''+p.key+'\')" style="background:'+p.color+'">✓ เพิ่มรายการ</button>'
+      +'<button id="'+p.key+'-save-menu-btn" onclick="saveToMenuBook(\''+p.key+'\')" style="margin-top:8px;width:100%;padding:10px;border-radius:12px;background:#1e1e2888;color:#888;font-size:13px;border:1px solid #2a2a35">📖 บันทึกลงสมุดเมนูด้วย</button>'
+    +'</div>';
+}
+
+function buildTopupForm(p){
+  return '<div style="font-size:15px;font-weight:600;margin-bottom:12px">รับเงินจากพี่เสมียน</div>'
+    +'<div class="card">'
+      +'<div class="lbl">จำนวนเงินที่รับ (฿)</div>'
+      +'<input id="'+p.key+'-t-amt" class="big-inp" type="number" placeholder="0" inputmode="decimal">'
+      +'<div class="quick">'
+        +'<button onclick="setTopup(\''+p.key+'\',500)">500</button>'
+        +'<button onclick="setTopup(\''+p.key+'\',1000)">1,000</button>'
+        +'<button onclick="setTopup(\''+p.key+'\',1500)">1,500</button>'
+        +'<button onclick="setTopup(\''+p.key+'\',2000)">2,000</button>'
+      +'</div>'
+      +'<div class="lbl">หมายเหตุ (ไม่บังคับ)</div>'
+      +'<input id="'+p.key+'-t-note" placeholder="เช่น โอนครั้งที่ 2">'
+      +'<button class="main-btn" onclick="addTopup(\''+p.key+'\')" style="background:#22c55e">✓ บันทึกรับเงิน</button>'
+    +'</div>'
+    +'<div id="'+p.key+'-topup-hist"></div>';
+}
+
+function buildMenuView(p){
+  return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">'
+      +'<div style="font-size:15px;font-weight:600">📖 สมุดเมนู</div>'
+      +'<button onclick="openAddMenu(\''+p.key+'\')" style="background:'+p.color+';color:#fff;padding:7px 14px;border-radius:99px;font-size:13px;font-weight:600">+ เพิ่มเมนู</button>'
+    +'</div>'
+    +'<div style="font-size:12px;color:#666;margin-bottom:10px">กดเมนูเพื่อเติมข้อมูลในฟอร์มเพิ่มรายการอัตโนมัติ</div>'
+    +'<div id="'+p.key+'-menu-list"></div>';
+}
+
+// ===== SWITCH / NAV =====
+function switchPool(key){
+  curPool=key; S.currentPool=key; save();
+  POOLS.forEach(function(p){
+    document.getElementById("section-"+p.key).style.display=p.key===key?"block":"none";
+  });
+  document.querySelectorAll(".top-tab").forEach(function(b,i){b.classList.toggle("on",POOLS[i].key===key);});
+  render();
+}
+function goV(viewId,poolKey,btn){
+  document.querySelectorAll("#section-"+poolKey+" .view").forEach(function(v){v.classList.remove("on");});
+  document.querySelectorAll("#nav-"+poolKey+" button").forEach(function(b){b.classList.remove("on");});
+  document.getElementById(viewId).classList.add("on"); btn.classList.add("on");
+  render();
+}
+
+// ===== HELPERS =====
+function setMeal(pk,meal){
+  addMeal=meal;
+  document.getElementById(pk+"-m-morning").classList.toggle("on",meal==="morning");
+  document.getElementById(pk+"-m-noon").classList.toggle("on",meal==="noon");
+}
+function setPrice(pk,v){ document.getElementById(pk+"-a-price").value=v; updateSaveMenuBtn(pk); }
+function setTopup(pk,v){ document.getElementById(pk+"-t-amt").value=v; }
+function toggleAddDate(pk){
+  showAddDate=!showAddDate;
+  document.getElementById(pk+"-date-wrap").style.display=showAddDate?"block":"none";
+  document.getElementById(pk+"-date-toggle").textContent=showAddDate?"ยกเลิก ✕":"วันนี้ ▾";
+  if(showAddDate&&!document.getElementById(pk+"-a-date").value) document.getElementById(pk+"-a-date").value=todayISO();
+}
+function getAddDate(pk){
+  if(showAddDate){ var v=document.getElementById(pk+"-a-date").value; return v||todayISO(); }
+  return todayISO();
+}
+function updateSaveMenuBtn(pk){
+  var name=document.getElementById(pk+"-a-name").value.trim();
+  var price=parseFloat(document.getElementById(pk+"-a-price").value);
+  var btn=document.getElementById(pk+"-save-menu-btn");
+  if(btn){
+    var hasData=name&&!isNaN(price)&&price>0;
+    btn.style.color=hasData?"#"+cfg().color.slice(1):"#888";
+    btn.style.borderColor=hasData?cfg().color+"66":"#2a2a35";
+  }
+}
+function getDay(pk,dateKey){
+  var pl=S.pools[pk];
+  var day=pl.days.find(function(d){return d.date===dateKey;});
+  if(!day){ day={date:dateKey,items:[]}; pl.days.push(day); pl.days.sort(function(a,b){return a.date>b.date?1:-1;}); }
+  return day;
+}
+
+// ===== MENU BOOK =====
+function fillFromMenu(pk, menuId){
+  var menus=S.menus[pk]||[];
+  var m=menus.find(function(x){return x.id===menuId;});
+  if(!m) return;
+  // switch to add tab
+  var addBtn=document.querySelector("#nav-"+pk+" button:nth-child(2)");
+  if(addBtn) goV(pk+"-add",pk,addBtn);
+  // fill form
+  setTimeout(function(){
+    document.getElementById(pk+"-a-name").value=m.name;
+    document.getElementById(pk+"-a-price").value=m.price;
+    document.getElementById(pk+"-a-place").value=m.place||"";
+    document.getElementById(pk+"-a-note").value=m.note||"";
+    updateSaveMenuBtn(pk);
+    toast("✓ กรอกข้อมูล "+m.name+" แล้ว กดเพิ่มรายการได้เลย","#22c55e");
+  },50);
+}
+function saveToMenuBook(pk){
+  var name=document.getElementById(pk+"-a-name").value.trim();
+  var price=parseFloat(document.getElementById(pk+"-a-price").value);
+  var place=document.getElementById(pk+"-a-place").value.trim();
+  var note=document.getElementById(pk+"-a-note").value.trim();
+  if(!name||isNaN(price)||price<=0){ toast("กรอกชื่อและราคาก่อนนะ","#ef4444"); return; }
+  if(!S.menus[pk]) S.menus[pk]=[];
+  // check duplicate
+  var exists=S.menus[pk].find(function(m){return m.name===name;});
+  if(exists){ toast("มีเมนูนี้อยู่แล้ว","#888"); return; }
+  S.menus[pk].push({id:Date.now().toString(),name:name,price:price,place:place,note:note});
+  save(); render(); toast("✓ บันทึก "+name+" ลงสมุดเมนูแล้ว 📖","#22c55e");
+}
+function openAddMenu(pk){
+  document.getElementById("modal-content").innerHTML=
+    '<div style="font-size:16px;font-weight:700;margin-bottom:14px">📖 เพิ่มเมนูใหม่</div>'
+    +'<div class="lbl">ชื่อเมนู</div>'
+    +'<input id="nm-name" placeholder="เช่น ต้มเลือดหมู">'
+    +'<div class="lbl">ราคาปกติ (฿)</div>'
+    +'<input id="nm-price" type="number" class="big-inp" placeholder="0" inputmode="decimal">'
+    +'<div class="lbl">📍 สถานที่</div>'
+    +'<input id="nm-place" placeholder="ร้านประจำ">'
+    +'<div class="lbl">💬 หมายเหตุ / วิธีสั่งพิเศษ</div>'
+    +'<textarea id="nm-note" placeholder="เช่น ผอ. ไม่เอากระเทียมเจียว" style="height:80px;resize:none"></textarea>'
+    +'<button class="main-btn" onclick="confirmAddMenu(\''+pk+'\')" style="background:'+POOLS.find(function(p){return p.key===pk;}).color+'">✓ บันทึกเมนู</button>'
+    +'<button onclick="closeModal()" style="width:100%;padding:11px;border-radius:12px;background:none;color:#666;font-size:14px;margin-top:8px">ยกเลิก</button>';
+  document.getElementById("modal-bg").classList.add("on");
+}
+function confirmAddMenu(pk){
+  var name=document.getElementById("nm-name").value.trim();
+  var price=parseFloat(document.getElementById("nm-price").value);
+  var place=document.getElementById("nm-place").value.trim();
+  var note=document.getElementById("nm-note").value.trim();
+  if(!name||isNaN(price)||price<=0){ toast("กรอกชื่อและราคาด้วยนะ","#ef4444"); return; }
+  if(!S.menus[pk]) S.menus[pk]=[];
+  S.menus[pk].push({id:Date.now().toString(),name:name,price:price,place:place,note:note});
+  save(); closeModal(); render(); toast("✓ เพิ่มเมนู "+name+" แล้ว","#22c55e");
+}
+function editMenu(pk,menuId){
+  var m=(S.menus[pk]||[]).find(function(x){return x.id===menuId;});
+  if(!m) return;
+  document.getElementById("modal-content").innerHTML=
+    '<div style="font-size:16px;font-weight:700;margin-bottom:14px">✏️ แก้ไขเมนู</div>'
+    +'<div class="lbl">ชื่อเมนู</div>'
+    +'<input id="em-name" value="'+m.name+'">'
+    +'<div class="lbl">ราคาปกติ (฿)</div>'
+    +'<input id="em-price" type="number" class="big-inp" value="'+m.price+'" inputmode="decimal">'
+    +'<div class="lbl">📍 สถานที่</div>'
+    +'<input id="em-place" value="'+(m.place||"")+'">'
+    +'<div class="lbl">💬 หมายเหตุ / วิธีสั่งพิเศษ</div>'
+    +'<textarea id="em-note" style="height:80px;resize:none">'+(m.note||"")+'</textarea>'
+    +'<button class="main-btn" onclick="confirmEditMenu(\''+pk+'\',\''+menuId+'\')" style="background:#22c55e">✓ บันทึก</button>'
+    +'<button onclick="delMenu(\''+pk+'\',\''+menuId+'\')" style="width:100%;padding:11px;border-radius:12px;background:#ef444420;color:#ef4444;font-size:14px;font-weight:600;margin-top:8px">🗑 ลบเมนูนี้</button>'
+    +'<button onclick="closeModal()" style="width:100%;padding:11px;border-radius:12px;background:none;color:#666;font-size:14px;margin-top:4px">ยกเลิก</button>';
+  document.getElementById("modal-bg").classList.add("on");
+}
+function confirmEditMenu(pk,menuId){
+  var menus=S.menus[pk]||[];
+  var m=menus.find(function(x){return x.id===menuId;}); if(!m) return;
+  m.name=document.getElementById("em-name").value.trim();
+  m.price=parseFloat(document.getElementById("em-price").value)||m.price;
+  m.place=document.getElementById("em-place").value.trim();
+  m.note=document.getElementById("em-note").value.trim();
+  save(); closeModal(); render(); toast("✓ แก้ไขเมนูแล้ว");
+}
+function delMenu(pk,menuId){
+  S.menus[pk]=(S.menus[pk]||[]).filter(function(m){return m.id!==menuId;});
+  save(); closeModal(); render(); toast("ลบเมนูแล้ว","#888");
+}
+
+// ===== ACTIONS =====
+function addFood(pk){
+  var name=document.getElementById(pk+"-a-name").value.trim();
+  var price=parseFloat(document.getElementById(pk+"-a-price").value);
+  var place=document.getElementById(pk+"-a-place").value.trim();
+  var note=document.getElementById(pk+"-a-note").value.trim();
+  if(!name||isNaN(price)||price<=0){ toast("กรอกชื่อและราคาด้วยนะ","#ef4444"); return; }
+  var dateKey=getAddDate(pk);
+  var day=getDay(pk,dateKey);
+  day.items.push({id:Date.now(),meal:addMeal,name:name,price:price,place:place,note:note});
+  S.pools[pk].balance-=price;
+  document.getElementById(pk+"-a-name").value="";
+  document.getElementById(pk+"-a-price").value="";
+  document.getElementById(pk+"-a-place").value="";
+  document.getElementById(pk+"-a-note").value="";
+  showAddDate=false;
+  document.getElementById(pk+"-date-wrap").style.display="none";
+  document.getElementById(pk+"-date-toggle").textContent="วันนี้ ▾";
+  updateSaveMenuBtn(pk);
+  save(); render(); toast("✓ เพิ่ม "+name+" ฿"+price);
+}
+function delFood(pk,dateKey,itemId){
+  var day=S.pools[pk].days.find(function(d){return d.date===dateKey;}); if(!day) return;
+  var item=day.items.find(function(i){return i.id===itemId;});
+  if(item) S.pools[pk].balance+=item.price;
+  day.items=day.items.filter(function(i){return i.id!==itemId;});
+  if(day.items.length===0) S.pools[pk].days=S.pools[pk].days.filter(function(d){return d.date!==dateKey;});
+  save(); render(); toast("ลบรายการแล้ว","#888");
+}
+function addTopup(pk){
+  var amt=parseFloat(document.getElementById(pk+"-t-amt").value);
+  var note=document.getElementById(pk+"-t-note").value.trim();
+  if(isNaN(amt)||amt<=0){ toast("กรอกจำนวนเงินด้วยนะ","#ef4444"); return; }
+  S.pools[pk].topups.unshift({id:Date.now(),amount:amt,note:note,date:todayISO()});
+  S.pools[pk].balance+=amt;
+  document.getElementById(pk+"-t-amt").value="";
+  document.getElementById(pk+"-t-note").value="";
+  save(); render(); toast("✓ รับเงิน ฿"+amt+" แล้ว 💵","#22c55e");
+}
+function delTopup(pk,id){
+  var tu=S.pools[pk].topups.find(function(t){return t.id===id;});
+  if(tu) S.pools[pk].balance-=tu.amount;
+  S.pools[pk].topups=S.pools[pk].topups.filter(function(t){return t.id!==id;});
+  save(); render(); toast("ลบรายการรับเงินแล้ว","#888");
+}
+
+// ===== RENDER =====
+function render(){
+  POOLS.forEach(function(p){ renderPool(p.key); });
+}
+
+function renderPool(pk){
+  var pl=S.pools[pk], c=POOLS.find(function(p){return p.key===pk;});
+  var totalSpent=pl.days.reduce(function(s,d){return s+d.items.reduce(function(ss,i){return ss+i.price;},0);},0);
+  var totalTopup=pl.topups.reduce(function(s,t){return s+t.amount;},0);
+  var bal=pl.balance;
+
+  var mel=document.getElementById(pk+"-month");
+  if(mel) mel.textContent=pl.month||monthLabel();
+
+  var bb=document.getElementById(pk+"-balance-box");
+  if(bb){
+    bb.innerHTML=
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start">'
+        +'<div><div style="font-size:11px;color:#888;margin-bottom:2px">ยอดคงเหลือ</div>'
+        +'<div style="font-size:36px;font-weight:700;color:'+(bal<0?"#ef4444":c.color)+'">฿'+bal.toLocaleString()+'</div></div>'
+        +'<div style="text-align:right"><div style="font-size:11px;color:#888;margin-bottom:2px">รับมา / ใช้ไป</div>'
+        +'<div style="font-size:14px;font-weight:600;color:#22c55e">+฿'+totalTopup.toLocaleString()+'</div>'
+        +'<div style="font-size:14px;font-weight:600;color:#f97316">-฿'+totalSpent.toLocaleString()+'</div></div>'
+      +'</div>'
+      +(bal<0?'<div style="font-size:12px;color:#ef4444;margin-top:6px;background:#ef444415;padding:6px 10px;border-radius:8px">⚠️ ยอดติดลบ รอโอนเงินเพิ่ม</div>':'');
+  }
+
+  // quick menus in add tab
+  var qm=document.getElementById(pk+"-quick-menus");
+  if(qm){
+    var menus=S.menus[pk]||[];
+    if(menus.length>0){
+      var qh='<div style="font-size:12px;color:#666;margin-bottom:6px">📖 เมนูที่ใช้บ่อย — กดเพื่อเติมข้อมูลอัตโนมัติ</div>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">';
+      menus.forEach(function(m){
+        qh+='<button onclick="fillFromMenu(\''+pk+'\',\''+m.id+'\')" '
+          +'style="padding:7px 12px;border-radius:99px;background:#1e1e28;border:1px solid '+c.color+'44;color:'+c.color+';font-size:13px;font-weight:600;white-space:nowrap">'
+          +m.name+' <span style="opacity:.7">'+m.price+'</span></button>';
+      });
+      qh+='</div>';
+      qm.innerHTML=qh;
+    } else {
+      qm.innerHTML='';
+    }
+  }
+
+  // menu list tab
+  var ml=document.getElementById(pk+"-menu-list");
+  if(ml){
+    var menus=S.menus[pk]||[];
+    if(menus.length===0){
+      ml.innerHTML='<div style="text-align:center;color:#444;padding:40px 20px">ยังไม่มีเมนู<br><span style="font-size:12px">กด + เพิ่มเมนู หรือบันทึกจากหน้าเพิ่มรายการ</span></div>';
+    } else {
+      ml.innerHTML="";
+      menus.forEach(function(m){
+        ml.innerHTML+='<div class="menu-card" style="--pool-color:'+c.color+';border-color:#2a2a35">'
+          +'<div style="display:flex;justify-content:space-between;align-items:flex-start">'
+            +'<div style="flex:1">'
+              +'<div style="font-size:15px;font-weight:600">'+m.name+'</div>'
+              +(m.place?'<div style="font-size:12px;color:#666;margin-top:2px">📍 '+m.place+'</div>':'')
+              +(m.note?'<div style="font-size:12px;color:#f97316;margin-top:2px;background:#f9731610;padding:4px 8px;border-radius:6px;display:inline-block;margin-top:4px">💬 '+m.note+'</div>':'')
+            +'</div>'
+            +'<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:10px">'
+              +'<span style="font-size:18px;font-weight:700;color:'+c.color+'">฿'+m.price+'</span>'
+              +'<button onclick="fillFromMenu(\''+pk+'\',\''+m.id+'\')" style="background:'+c.color+';color:#fff;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:600">สั่ง</button>'
+              +'<button onclick="editMenu(\''+pk+'\',\''+m.id+'\')" style="background:#2a2a35;color:#888;padding:5px 10px;border-radius:99px;font-size:12px">✏️</button>'
+            +'</div>'
+          +'</div>'
+        +'</div>';
+      });
+    }
+  }
+
+  // dash view
+  var dash=document.getElementById(pk+"-dash");
+  if(dash&&dash.classList.contains("on")){
+    if(pl.days.length===0){
+      dash.innerHTML='<div style="text-align:center;color:#444;padding:50px 20px">ยังไม่มีรายการ<br><span style="font-size:12px">กด ➕ เพิ่ม เพื่อเริ่มบันทึก</span></div>';
+    } else {
+      var html="";
+      var displayDays=pl.days.slice().reverse();
+      var cumBal=pl.balance;
+      displayDays.forEach(function(day){
+        var dayTotal=day.items.reduce(function(s,i){return s+i.price;},0);
+        var balAfterDay=cumBal;
+        var dayTopups=pl.topups.filter(function(t){return t.date===day.date;});
+        var topupAmt=dayTopups.reduce(function(s,t){return s+t.amount;},0);
+        var morning=day.items.filter(function(i){return i.meal==="morning";});
+        var noon=day.items.filter(function(i){return i.meal==="noon";});
+        var mTotal=morning.reduce(function(s,i){return s+i.price;},0);
+        var nTotal=noon.reduce(function(s,i){return s+i.price;},0);
+
+        html+='<div class="card" style="border:1px solid #2a2a35">';
+        html+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
+          +'<div style="font-size:15px;font-weight:700">'+isoToThai(day.date)+'</div>'
+          +'<div style="text-align:right"><div style="font-size:11px;color:#888">ใช้วันนี้</div>'
+          +'<div style="font-size:16px;font-weight:700;color:#f97316">฿'+dayTotal+'</div></div>'
+        +'</div>';
+
+        dayTopups.forEach(function(t){
+          html+='<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#22c55e12;border-radius:8px;margin-bottom:8px;border:1px solid #22c55e25">'
+            +'<div style="font-size:13px;color:#22c55e">💵 รับเงิน'+(t.note?" · "+t.note:"")+'</div>'
+            +'<div style="display:flex;align-items:center;gap:6px">'
+            +'<span style="font-size:14px;font-weight:700;color:#22c55e">+฿'+t.amount+'</span>'
+            +'<button class="del" onclick="delTopup(\''+pk+'\','+t.id+')">×</button>'
+            +'</div></div>';
+        });
+
+        if(morning.length>0){
+          html+='<div style="margin-bottom:10px">'
+            +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+            +'<span style="font-size:13px;font-weight:700;color:#888">🌄 เช้า</span>'
+            +'<span style="font-size:13px;font-weight:700">฿'+mTotal+'</span></div>';
+          morning.forEach(function(item){
+            html+='<div class="food-item">'
+              +'<div style="flex:1"><div style="font-size:14px">'+item.name+'</div>'
+              +(item.place||item.note?'<div class="food-meta">'+(item.place?"📍"+item.place+" ":"")+(item.note?"💬"+item.note:"")+'</div>':'')
+              +'</div>'
+              +'<div style="display:flex;align-items:center;gap:6px">'
+              +'<span style="font-size:15px;font-weight:600">฿'+item.price+'</span>'
+              +'<button class="del" onclick="delFood(\''+pk+'\',\''+day.date+'\','+item.id+')">×</button>'
+              +'</div></div>';
+          });
+          html+='</div>';
+        }
+        if(noon.length>0){
+          html+='<div style="margin-bottom:10px">'
+            +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+            +'<span style="font-size:13px;font-weight:700;color:#888">🌞 เที่ยง</span>'
+            +'<span style="font-size:13px;font-weight:700">฿'+nTotal+'</span></div>';
+          noon.forEach(function(item){
+            html+='<div class="food-item">'
+              +'<div style="flex:1"><div style="font-size:14px">'+item.name+'</div>'
+              +(item.place||item.note?'<div class="food-meta">'+(item.place?"📍"+item.place+" ":"")+(item.note?"💬"+item.note:"")+'</div>':'')
+              +'</div>'
+              +'<div style="display:flex;align-items:center;gap:6px">'
+              +'<span style="font-size:15px;font-weight:600">฿'+item.price+'</span>'
+              +'<button class="del" onclick="delFood(\''+pk+'\',\''+day.date+'\','+item.id+')">×</button>'
+              +'</div></div>';
+          });
+          html+='</div>';
+        }
+
+        html+='<div style="border-top:1px solid #2a2a35;margin-top:8px;padding-top:8px;display:flex;justify-content:space-between;align-items:center">'
+          +'<span style="font-size:12px;color:#666">คงเหลือ</span>'
+          +'<span style="font-size:16px;font-weight:700;color:'+(balAfterDay<0?"#ef4444":"#f0ede8")+'">฿'+balAfterDay.toLocaleString()+'</span>'
+        +'</div></div>';
+
+        cumBal=balAfterDay+dayTotal-topupAmt;
+      });
+      dash.innerHTML=html;
+    }
+  }
+
+  // topup history
+  var th=document.getElementById(pk+"-topup-hist");
+  if(th){
+    if(pl.topups.length===0){ th.innerHTML='<div style="text-align:center;color:#444;padding:30px">ยังไม่มีรายการรับเงิน</div>'; }
+    else{
+      var th_html='<div style="font-size:12px;color:#666;margin-bottom:8px">ประวัติรับเงิน</div>';
+      pl.topups.forEach(function(t){
+        th_html+='<div class="row"><div><div style="font-size:14px;color:#22c55e;font-weight:600">+฿'+t.amount.toLocaleString()+'</div>'
+          +'<div style="font-size:11px;color:#555">'+isoToThai(t.date)+(t.note?" · "+t.note:"")+'</div></div>'
+          +'<button class="del" onclick="delTopup(\''+pk+'\','+t.id+')">×</button></div>';
+      });
+      th.innerHTML=th_html;
+    }
+  }
+
+  // export
+  var exp=document.getElementById(pk+"-export");
+  if(exp&&exp.classList.contains("on")) renderExport(pk);
+}
+
+// ===== EXPORT =====
+var expMode={};
+function renderExport(pk){
+  var pl=S.pools[pk], c=POOLS.find(function(p){return p.key===pk;});
+  var dayOpts=pl.days.map(function(d){return '<option value="'+d.date+'">'+isoToThai(d.date)+'</option>';}).reverse().join("");
+  var exp=document.getElementById(pk+"-export");
+  exp.innerHTML=
+    '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📤 Export รายงาน</div>'
+    +'<div class="card">'
+      +'<div class="seg" id="'+pk+'-exp-seg">'
+        +'<button class="on" id="'+pk+'-exp-day" onclick="setExpMode(\''+pk+'\',\'day\')">รายวัน</button>'
+        +'<button id="'+pk+'-exp-month" onclick="setExpMode(\''+pk+'\',\'month\')">ทั้งเดือน</button>'
+      +'</div>'
+      +'<div id="'+pk+'-exp-day-wrap">'
+        +'<div class="lbl">เลือกวัน</div>'
+        +'<select id="'+pk+'-exp-date" onchange="updateExportPreview(\''+pk+'\')" style="margin-bottom:10px">'+(dayOpts||'<option>ยังไม่มีข้อมูล</option>')+'</select>'
+      +'</div>'
+      +'<button class="main-btn" onclick="generateExport(\''+pk+'\')" style="background:'+c.color+'">📋 สร้าง & Copy</button>'
+    +'</div>'
+    +'<div id="'+pk+'-exp-preview"></div>';
+  if(pl.days.length>0) updateExportPreview(pk);
+}
+function setExpMode(pk,mode){
+  expMode[pk]=mode;
+  document.getElementById(pk+"-exp-day").classList.toggle("on",mode==="day");
+  document.getElementById(pk+"-exp-month").classList.toggle("on",mode==="month");
+  document.getElementById(pk+"-exp-day-wrap").style.display=mode==="day"?"block":"none";
+  updateExportPreview(pk);
+}
+function buildDayText(pk,dateKey){
+  var pl=S.pools[pk];
+  var day=pl.days.find(function(d){return d.date===dateKey;}); if(!day) return "(ไม่มีข้อมูล)";
+  var dayTopups=pl.topups.filter(function(t){return t.date===dateKey;});
+  var morning=day.items.filter(function(i){return i.meal==="morning";});
+  var noon=day.items.filter(function(i){return i.meal==="noon";});
+  var mTotal=morning.reduce(function(s,i){return s+i.price;},0);
+  var nTotal=noon.reduce(function(s,i){return s+i.price;},0);
+  var dayTotal=mTotal+nTotal;
+  var daysUpTo=pl.days.filter(function(d){return d.date<=dateKey;});
+  var spentUpTo=daysUpTo.reduce(function(s,d){return s+d.items.reduce(function(ss,i){return ss+i.price;},0);},0);
+  var topupsUpTo=pl.topups.filter(function(t){return t.date<=dateKey;}).reduce(function(s,t){return s+t.amount;},0);
+  var balAfter=topupsUpTo-spentUpTo;
+  var t=isoToThai(dateKey)+"\n\n";
+  if(dayTopups.length>0){ dayTopups.forEach(function(tu){ t+="เพิ่มยอด 💵 +"+tu.amount+(tu.note?" ("+tu.note+")":"")+"\n"; }); t+="\n"; }
+  if(morning.length>0){
+    t+="เช้า 🌄\n";
+    morning.forEach(function(i){ t+=i.name+" "+i.price+(i.place?" ("+i.place+")":"")+(i.note?" ["+i.note+"]":"")+"\n"; });
+    t+="\n";
+  }
+  if(noon.length>0){
+    t+="เที่ยง 🌞\n";
+    noon.forEach(function(i){ t+=i.name+" "+i.price+(i.place?" ("+i.place+")":"")+(i.note?" ["+i.note+"]":"")+"\n"; });
+    t+="\n";
+  }
+  t+="รวมวันนี้ = "+dayTotal+"\n";
+  t+="คงเหลือ = "+balAfter+"\n";
+  t+="─────────────────────";
+  return t;
+}
+function buildMonthText(pk){
+  var pl=S.pools[pk], c=POOLS.find(function(p){return p.key===pk;});
+  var totalSpent=pl.days.reduce(function(s,d){return s+d.items.reduce(function(ss,i){return ss+i.price;},0);},0);
+  var totalTopup=pl.topups.reduce(function(s,t){return s+t.amount;},0);
+  var t="===== "+c.name+" =====\n"+(pl.month||monthLabel())+"\n\n";
+  t+="รับเงินรวม : "+totalTopup+"\nใช้ไปรวม  : "+totalSpent+"\nคงเหลือ   : "+pl.balance+"\n\n─────────────────────\n\n";
+  pl.days.forEach(function(day){ t+=buildDayText(pk,day.date)+"\n\n"; });
+  return t;
+}
+function updateExportPreview(pk){
+  var mode=expMode[pk]||"day";
+  var text=mode==="day"?(function(){ var s=document.getElementById(pk+"-exp-date"); return s&&s.value?buildDayText(pk,s.value):""; })():buildMonthText(pk);
+  var prev=document.getElementById(pk+"-exp-preview");
+  if(prev&&text) prev.innerHTML='<textarea readonly style="width:100%;height:280px;background:#0f0f13;border:1px solid #2a2a35;color:#ccc;border-radius:10px;padding:12px;font-size:13px;line-height:1.8;resize:none;font-family:monospace;margin-top:4px">'+text+'</textarea>';
+}
+function generateExport(pk){
+  updateExportPreview(pk);
+  var ta=document.querySelector("#"+pk+"-exp-preview textarea"); if(!ta) return;
+  var txt=ta.value;
+  if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ toast("✓ Copy แล้ว! วางใน LINE ได้เลย 📲"); });
+  else{ ta.select(); document.execCommand("copy"); toast("✓ Copy แล้ว!"); }
+}
+
+// ===== SETTINGS =====
+function openSettings(pk){
+  var pl=S.pools[pk], c=POOLS.find(function(p){return p.key===pk;});
+  document.getElementById("modal-content").innerHTML=
+    '<div style="font-size:16px;font-weight:700;margin-bottom:16px">⚙️ ตั้งค่า — '+c.name+'</div>'
+    +'<div class="lbl">ชื่อเดือน</div>'
+    +'<input id="s-month" value="'+(pl.month||monthLabel())+'" style="margin-bottom:16px">'
+    +'<div style="border-top:1px solid #2a2a35;padding-top:14px;margin-bottom:12px">'
+      +'<div style="font-size:13px;color:#666;margin-bottom:10px">💾 สำรอง/กู้คืน</div>'
+      +'<button class="main-btn" onclick="exportBackup()" style="background:#3b82f6;margin-bottom:8px">📤 Export Backup</button>'
+      +'<label style="display:block;width:100%;padding:13px;border-radius:12px;background:#1e1e28;color:#f0ede8;font-size:15px;font-weight:700;text-align:center;cursor:pointer;border:1px solid #2a2a35;margin-bottom:12px">📥 Import Backup<input type="file" accept=".json" onchange="importBackup(event)" style="display:none"></label>'
+    +'</div>'
+    +'<div style="border-top:1px solid #2a2a35;padding-top:14px;margin-bottom:12px">'
+      +'<div style="font-size:13px;color:#ef4444;margin-bottom:10px">⚠️ ปิดเดือน</div>'
+      +'<button class="main-btn" onclick="closeMonth(\''+pk+'\')" style="background:#ef4444">🔄 ปิดเดือนนี้ & เริ่มใหม่</button>'
+    +'</div>'
+    +'<button class="main-btn" onclick="savePoolSettings(\''+pk+'\')" style="background:#f0ede8;color:#0f0f13;margin-top:4px">✓ บันทึก</button>'
+    +'<button onclick="closeModal()" style="width:100%;padding:11px;border-radius:12px;background:none;color:#666;font-size:14px;margin-top:8px">ยกเลิก</button>';
+  document.getElementById("modal-bg").classList.add("on");
+}
+function savePoolSettings(pk){
+  var m=document.getElementById("s-month").value.trim();
+  if(m) S.pools[pk].month=m;
+  save(); closeModal(); render(); toast("✓ บันทึกแล้ว!");
+}
+function closeMonth(pk){
+  if(!confirm("ยืนยันปิดเดือน?\nยอดเงินจะรีเซ็ตเป็น 0")) return;
+  S.pools[pk]=newPool(); save(); closeModal(); render(); toast("✓ เริ่มเดือนใหม่!","#22c55e");
+}
+function exportBackup(){
+  var b=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  var u=URL.createObjectURL(b), a=document.createElement("a");
+  a.href=u; a.download="food-backup-"+todayISO()+".json"; a.click(); URL.revokeObjectURL(u);
+  toast("✓ Export สำเร็จ!");
+}
+function importBackup(e){
+  var f=e.target.files[0]; if(!f) return;
+  var r=new FileReader();
+  r.onload=function(ev){
+    try{
+      var d=JSON.parse(ev.target.result);
+      if(d.pools){ S=d; save(); closeModal(); buildUI(); render(); toast("✓ กู้คืนสำเร็จ!","#22c55e"); }
+      else toast("ไฟล์ไม่ถูกต้อง","#ef4444");
+    }catch(err){ toast("อ่านไฟล์ไม่ได้","#ef4444"); }
+  };
+  r.readAsText(f);
+}
+function closeModal(e){
+  if(!e||e.target===document.getElementById("modal-bg"))
+    document.getElementById("modal-bg").classList.remove("on");
+}
+
+buildUI();
+render();
+</script>
+</body>
+</html>
